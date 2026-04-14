@@ -1,0 +1,30 @@
+export interface ModelInfo {
+  id: string
+  name: string
+}
+
+export interface ModelsResponse {
+  models: ModelInfo[]
+  default_model: string
+}
+
+export interface ProcessingState {
+  status: "idle" | "uploading" | "processing" | "done" | "error"
+  progress: number
+  error: string | null
+}
+
+export interface ImageFile {
+  file: File
+  preview: string
+  width: number
+  height: number
+}
+
+export interface ProcessedResult {
+  blob: Blob
+  url: string
+  format: string
+}
+
+export type OutputFormat = "png" | "webp"
