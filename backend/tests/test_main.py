@@ -1,8 +1,10 @@
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 from starlette.testclient import TestClient
 
+import app.main
 from app.main import create_app
 from app.utils.validators import ValidationError
 
@@ -41,3 +43,64 @@ def test_lifespan_preloads_when_enabled(monkeypatch: pytest.MonkeyPatch) -> None
             assert client.get("/api/health").status_code == 200
 
     mock_pre.assert_called_once()
+
+
+def test_serves_frontend_index_when_dist_exists(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir()
+    (dist_dir / "index.html").write_text(
+        "<html><body>frontend</body></html>",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(app.main, "resolve_frontend_dist_dir", lambda: dist_dir)
+
+    with TestClient(create_app()) as client:
+        response = client.get("/")
+
+    assert response.status_code == 200
+    assert "frontend" in response.text
+
+
+def test_serves_frontend_index_for_spa_route(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir()
+    (dist_dir / "index.html").write_text(
+        "<html><body>spa</body></html>",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(app.main, "resolve_frontend_dist_dir", lambda: dist_dir)
+
+    with TestClient(create_app()) as client:
+        response = client.get("/editor/session")
+
+    assert response.status_code == 200
+    assert "spa" in response.text
+
+
+def test_resolve_frontend_dist_dir_uses_repo_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    dist_dir = tmp_path / "frontend" / "dist"
+    dist_dir.mkdir(parents=True)
+    (dist_dir / "index.html").write_text("ok", encoding="utf-8")
+
+    monkeypatch.setattr(app.main, "resolve_repo_root", lambda: tmp_path)
+
+    assert app.main.resolve_frontend_dist_dir() == dist_dir
+
+
+def test_create_app_reports_startup_progress() -> None:
+    events: list[tuple[int, str, str]] = []
+
+    create_app(startup_progress_reporter=lambda value, title, detail: events.append((value, title, detail)))
+
+    assert events
+    assert events[0][0] >= 0
+    assert events[0][1]
+    assert events[0][2]

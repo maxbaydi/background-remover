@@ -17,7 +17,7 @@ export function DownloadPanel({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" onClick={onDownload}>
-        Скачать результат
+        Сохранить результат
       </Button>
       <div className="flex items-center gap-1 rounded-lg border border-border p-0.5">
         <Button

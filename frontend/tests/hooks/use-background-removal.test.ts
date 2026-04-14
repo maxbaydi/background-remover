@@ -16,6 +16,13 @@ vi.mock("@/services/api-client", () => ({
   },
 }))
 
+class MockEventSource {
+  onmessage: ((event: MessageEvent) => void) | null = null
+  onerror: ((event: Event) => void) | null = null
+  close = vi.fn()
+}
+vi.stubGlobal("EventSource", MockEventSource)
+
 import { useBackgroundRemoval } from "@/hooks/use-background-removal"
 
 describe("useBackgroundRemoval", () => {
@@ -25,6 +32,7 @@ describe("useBackgroundRemoval", () => {
       models: [{ id: "birefnet-general", name: "BiRefNet General" }],
       default_model: "birefnet-general",
     })
+    vi.restoreAllMocks()
   })
 
   it("starts in idle state", () => {
@@ -56,5 +64,53 @@ describe("useBackgroundRemoval", () => {
 
     expect(result.current.state.status).toBe("idle")
     expect(result.current.result).toBeNull()
+  })
+
+  it("uses a fixed processing format regardless of download format", async () => {
+    mockRemove.mockResolvedValue(new Blob(["png"], { type: "image/png" }))
+
+    const { result } = renderHook(() => useBackgroundRemoval())
+    const file = new File(["test"], "test.png", { type: "image/png" })
+
+    act(() => {
+      result.current.setOutputFormat("webp")
+    })
+
+    await act(async () => {
+      await result.current.processImage(file)
+    })
+
+    expect(mockRemove).toHaveBeenCalledWith(
+      file,
+      "birefnet-general",
+      "png"
+    )
+  })
+
+  it("downloads the processed result through a real anchor element", async () => {
+    mockRemove.mockResolvedValue(new Blob(["png"], { type: "image/png" }))
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {})
+    const appendSpy = vi.spyOn(document.body, "appendChild")
+    const objectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:test")
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+
+    const { result } = renderHook(() => useBackgroundRemoval())
+    const file = new File(["test"], "test.png", { type: "image/png" })
+
+    await act(async () => {
+      await result.current.processImage(file)
+    })
+
+    await act(async () => {
+      await result.current.downloadResult()
+    })
+
+    expect(appendSpy).toHaveBeenCalled()
+    expect(clickSpy).toHaveBeenCalled()
+    expect(objectUrlSpy).toHaveBeenCalled()
   })
 })

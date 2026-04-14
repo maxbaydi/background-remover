@@ -23,7 +23,7 @@ test.describe("Background Removal E2E", () => {
 
     await page.getByRole("button", { name: /удалить фон/i }).click()
 
-    await expect(page.getByText(/скачать/i)).toBeVisible({
+    await expect(page.getByText(/сохранить/i)).toBeVisible({
       timeout: 180_000,
     })
     await expect(page.getByAltText("Результат")).toBeVisible()

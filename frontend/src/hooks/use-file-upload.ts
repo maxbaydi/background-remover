@@ -31,7 +31,10 @@ export function useFileUpload() {
     try {
       const { width, height } = await getImageDimensions(file)
       const preview = URL.createObjectURL(file)
-      setImageFile({ file, preview, width, height })
+      setImageFile((prev) => {
+        if (prev?.preview) URL.revokeObjectURL(prev.preview)
+        return { file, preview, width, height }
+      })
     } catch {
       setError("Не удалось прочитать изображение.")
     }
@@ -47,5 +50,9 @@ export function useFileUpload() {
     setError(null)
   }, [])
 
-  return { imageFile, error, handleFile, reset }
+  const clearError = useCallback(() => {
+    setError(null)
+  }, [])
+
+  return { imageFile, error, handleFile, reset, clearError }
 }

@@ -4,11 +4,8 @@ import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from httpx import ASGITransport, AsyncClient
 from PIL import Image
 from starlette.requests import Request
-
-from app.main import create_app
 
 
 def create_test_png(width: int = 100, height: int = 100) -> bytes:
@@ -16,18 +13,6 @@ def create_test_png(width: int = 100, height: int = 100) -> bytes:
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
-
-
-@pytest.fixture
-def app():
-    return create_app()
-
-
-@pytest.fixture
-async def client(app):
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
-        yield c
 
 
 @pytest.mark.asyncio

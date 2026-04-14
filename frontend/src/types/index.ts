@@ -24,7 +24,22 @@ export interface ImageFile {
 export interface ProcessedResult {
   blob: Blob
   url: string
-  format: string
+  format: OutputFormat
 }
 
 export type OutputFormat = "png" | "webp"
+
+export interface ProcessingStep {
+  step: string
+  message: string
+}
+
+declare global {
+  interface Window {
+    pywebview?: {
+      api?: {
+        save_file: (base64Data: string, filename: string) => Promise<boolean>
+      }
+    }
+  }
+}

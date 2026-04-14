@@ -13,7 +13,7 @@ describe("DownloadPanel", () => {
         onFormatChange={vi.fn()}
       />
     )
-    expect(screen.getByText(/скачать/i)).toBeInTheDocument()
+    expect(screen.getByText(/сохранить/i)).toBeInTheDocument()
   })
 
   it("calls onDownload on click", async () => {
@@ -28,7 +28,7 @@ describe("DownloadPanel", () => {
       />
     )
 
-    await user.click(screen.getByText(/скачать/i))
+    await user.click(screen.getByText(/сохранить/i))
     expect(onDownload).toHaveBeenCalled()
   })
 

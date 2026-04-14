@@ -15,7 +15,13 @@ import { useFileUpload } from "@/hooks/use-file-upload"
 const PROCESS_DEBOUNCE_MS = 400
 
 export default function App() {
-  const { imageFile, error, handleFile, reset: resetUpload } = useFileUpload()
+  const {
+    imageFile,
+    error: uploadError,
+    handleFile,
+    reset: resetUpload,
+    clearError: clearUploadError,
+  } = useFileUpload()
   const removal = useBackgroundRemoval()
   const lastProcessAt = useRef(0)
   const prevStatus = useRef(removal.state.status)
@@ -25,6 +31,14 @@ export default function App() {
       await handleFile(file)
     },
     [handleFile]
+  )
+
+  const handleReplaceImage = useCallback(
+    async (file: File) => {
+      removal.reset()
+      await handleFile(file)
+    },
+    [handleFile, removal]
   )
 
   const handleProcess = useCallback(async () => {
@@ -39,6 +53,24 @@ export default function App() {
     resetUpload()
     removal.reset()
   }, [resetUpload, removal])
+
+  const handleModelChange = useCallback(
+    (modelId: string) => {
+      removal.setSelectedModel(modelId)
+      if (removal.state.status === "done") {
+        removal.reset()
+      }
+    },
+    [removal]
+  )
+
+  const handleDismissError = useCallback(() => {
+    if (uploadError) {
+      clearUploadError()
+      return
+    }
+    removal.reset()
+  }, [clearUploadError, removal, uploadError])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -74,7 +106,7 @@ export default function App() {
 
   const isProcessing = removal.state.status === "processing"
   const isDone = removal.state.status === "done"
-  const errMsg = error || removal.state.error || ""
+  const errMsg = removal.state.error || ""
   const hasError = Boolean(errMsg)
 
   return (
@@ -89,8 +121,15 @@ export default function App() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
+              className="space-y-4"
               transition={{ duration: 0.25 }}
             >
+              {uploadError ? (
+                <ErrorDisplay
+                  message={uploadError}
+                  onDismiss={handleDismissError}
+                />
+              ) : null}
               <DropZone
                 onFileAccepted={handleFileAccepted}
                 disabled={isProcessing}
@@ -108,20 +147,25 @@ export default function App() {
               <ImagePreview
                 originalUrl={imageFile.preview}
                 resultUrl={removal.result?.url ?? null}
+                onReplace={handleReplaceImage}
+                disabled={isProcessing}
               />
 
               {hasError ? (
-                <ErrorDisplay message={errMsg} onDismiss={() => removal.reset()} />
+                <ErrorDisplay message={errMsg} onDismiss={handleDismissError} />
               ) : null}
 
-              <ProcessingStatus status={removal.state.status} />
+              <ProcessingStatus
+                status={removal.state.status}
+                step={removal.processingStep}
+              />
 
               <div className="flex flex-wrap items-center gap-4">
                 <ModelSelector
                   models={removal.models}
                   selected={removal.selectedModel}
-                  onSelect={removal.setSelectedModel}
-                  disabled={isProcessing || isDone}
+                  onSelect={handleModelChange}
+                  disabled={isProcessing}
                 />
 
                 {!isDone && !isProcessing ? (
@@ -135,10 +179,7 @@ export default function App() {
                     onDownload={removal.downloadResult}
                     onReset={handleReset}
                     format={removal.outputFormat}
-                    onFormatChange={(f) => {
-                      removal.setOutputFormat(f)
-                      if (imageFile) void removal.processImage(imageFile.file)
-                    }}
+                    onFormatChange={removal.setOutputFormat}
                   />
                 ) : null}
               </div>

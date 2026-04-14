@@ -1,9 +1,9 @@
+import { useMemo } from "react"
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from "@/components/ui/select"
 import type { ModelInfo } from "@/types"
 
@@ -14,12 +14,19 @@ type ModelSelectorProps = {
   disabled: boolean
 }
 
+const PLACEHOLDER = "Выберите модель"
+
 export function ModelSelector({
   models,
   selected,
   onSelect,
   disabled,
 }: ModelSelectorProps) {
+  const selectedName = useMemo(
+    () => models.find((m) => m.id === selected)?.name ?? PLACEHOLDER,
+    [models, selected]
+  )
+
   return (
     <Select
       value={selected}
@@ -32,7 +39,7 @@ export function ModelSelector({
         className="w-[min(100%,280px)]"
         aria-label="Модель сегментации"
       >
-        <SelectValue placeholder="Выберите модель" />
+        <span className="flex flex-1 truncate text-left">{selectedName}</span>
       </SelectTrigger>
       <SelectContent>
         {models.map((m) => (

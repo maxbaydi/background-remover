@@ -42,4 +42,19 @@ describe("useFileUpload", () => {
     expect(result.current.imageFile).toBeNull()
     expect(result.current.error).toBeNull()
   })
+
+  it("clears upload error explicitly", async () => {
+    const { result } = renderHook(() => useFileUpload())
+    const invalidFile = new File(["test"], "test.txt", { type: "text/plain" })
+
+    await act(async () => {
+      await result.current.handleFile(invalidFile)
+    })
+
+    act(() => {
+      result.current.clearError()
+    })
+
+    expect(result.current.error).toBeNull()
+  })
 })
