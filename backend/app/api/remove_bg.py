@@ -1,7 +1,7 @@
 import asyncio
 import logging
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
 from app.config import get_settings
@@ -13,6 +13,8 @@ from app.utils.validators import ValidationError, validate_image_file, validate_
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["background-removal"])
+
+_process_lock = asyncio.Lock()
 
 _service: BackgroundRemoverService | None = None
 
@@ -31,6 +33,7 @@ CONTENT_TYPES = {"png": "image/png", "webp": "image/webp"}
 
 @router.post("/remove-background")
 async def remove_background(
+    request: Request,
     file: UploadFile = File(...),
     model: str | None = Form(None),
     output_format: str = Form("png"),
@@ -46,6 +49,10 @@ async def remove_background(
 
     image_data = await file.read()
 
+    if await request.is_disconnected():
+        logger.info("Клиент разорвал соединение до обработки")
+        raise HTTPException(status_code=499, detail="Клиент разорвал соединение")
+
     try:
         validate_image_file(
             image_data,
@@ -58,21 +65,30 @@ async def remove_background(
         raise HTTPException(status_code=400, detail=e.message) from e
 
     try:
-        result_bytes = await asyncio.wait_for(
-            asyncio.to_thread(
-                get_bg_service().process,
-                image_data,
-                model_id,
-                output_format,
-            ),
-            timeout=float(settings.processing_timeout_sec),
-        )
+        async with _process_lock:
+            if await request.is_disconnected():
+                logger.info("Клиент разорвал соединение перед стартом обработки")
+                raise HTTPException(
+                    status_code=499,
+                    detail="Клиент разорвал соединение",
+                )
+            result_bytes = await asyncio.wait_for(
+                asyncio.to_thread(
+                    get_bg_service().process,
+                    image_data,
+                    model_id,
+                    output_format,
+                ),
+                timeout=float(settings.processing_timeout_sec),
+            )
     except asyncio.TimeoutError:
         logger.error("Превышен таймаут обработки изображения")
         raise HTTPException(
             status_code=504,
             detail="Превышено время ожидания обработки изображения",
         ) from None
+    except HTTPException:
+        raise
     except Exception:
         logger.exception("Ошибка при обработке изображения")
         raise HTTPException(

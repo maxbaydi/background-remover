@@ -31,6 +31,12 @@ def test_remove_background_returns_rgba() -> None:
         assert result == b"png_bytes"
 
 
+def test_service_init_stores_manager() -> None:
+    mock_manager = MagicMock()
+    service = BackgroundRemoverService(mock_manager)
+    assert service._model_manager is mock_manager
+
+
 def test_process_with_invalid_data_raises() -> None:
     service = BackgroundRemoverService.__new__(BackgroundRemoverService)
     service._processor = MagicMock()

@@ -1,9 +1,12 @@
+import asyncio
 import io
-from unittest.mock import MagicMock, patch
+import time
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from PIL import Image
+from starlette.requests import Request
 
 from app.main import create_app
 
@@ -71,3 +74,136 @@ async def test_get_models(client):
     assert "models" in data
     assert "default_model" in data
     assert len(data["models"]) > 0
+
+
+@pytest.mark.asyncio
+async def test_remove_bg_invalid_output_format(client):
+    png_data = create_test_png()
+    response = await client.post(
+        "/api/remove-background",
+        files={"file": ("test.png", png_data, "image/png")},
+        data={"output_format": "jpeg"},
+    )
+    assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_remove_bg_empty_file(client):
+    response = await client.post(
+        "/api/remove-background",
+        files={"file": ("empty.png", b"", "image/png")},
+    )
+    assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_remove_bg_timeout(client, monkeypatch):
+    monkeypatch.setenv("PROCESSING_TIMEOUT_SEC", "1")
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+
+    def slow_process(*args, **kwargs):
+        time.sleep(3)
+        return b"x"
+
+    with patch("app.api.remove_bg.get_bg_service") as mock_get:
+        mock_svc = MagicMock()
+        mock_svc.process = slow_process
+        mock_get.return_value = mock_svc
+
+        png_data = create_test_png()
+        response = await client.post(
+            "/api/remove-background",
+            files={"file": ("test.png", png_data, "image/png")},
+        )
+        assert response.status_code == 504
+
+
+@pytest.mark.asyncio
+async def test_remove_bg_process_error_returns_500(client):
+    with patch("app.api.remove_bg.get_bg_service") as mock_get:
+        mock_svc = MagicMock()
+        mock_svc.process.side_effect = RuntimeError("ml failed")
+        mock_get.return_value = mock_svc
+
+        png_data = create_test_png()
+        response = await client.post(
+            "/api/remove-background",
+            files={"file": ("test.png", png_data, "image/png")},
+        )
+        assert response.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_remove_bg_client_disconnected_before_validate(client, monkeypatch):
+    monkeypatch.setattr(Request, "is_disconnected", AsyncMock(return_value=True))
+    png_data = create_test_png()
+    response = await client.post(
+        "/api/remove-background",
+        files={"file": ("test.png", png_data, "image/png")},
+    )
+    assert response.status_code == 499
+
+
+@pytest.mark.asyncio
+async def test_remove_bg_client_disconnected_in_lock(client, monkeypatch):
+    calls = {"n": 0}
+
+    async def disc(self) -> bool:
+        calls["n"] += 1
+        return calls["n"] > 1
+
+    monkeypatch.setattr(Request, "is_disconnected", disc)
+    png_data = create_test_png()
+    response = await client.post(
+        "/api/remove-background",
+        files={"file": ("test.png", png_data, "image/png")},
+    )
+    assert response.status_code == 499
+
+
+@pytest.mark.asyncio
+async def test_remove_bg_serializes_concurrent_requests(client):
+    order: list[str] = []
+
+    def slow_process(*args, **kwargs):
+        order.append("start")
+        time.sleep(0.08)
+        order.append("end")
+        buf = io.BytesIO()
+        Image.new("RGBA", (10, 10), (0, 0, 0, 0)).save(buf, format="PNG")
+        return buf.getvalue()
+
+    with patch("app.api.remove_bg.get_bg_service") as mock_get:
+        mock_svc = MagicMock()
+        mock_svc.process = slow_process
+        mock_get.return_value = mock_svc
+
+        async def post_one():
+            return await client.post(
+                "/api/remove-background",
+                files={"file": ("t.png", create_test_png(), "image/png")},
+            )
+
+        results = await asyncio.gather(post_one(), post_one())
+        assert all(r.status_code == 200 for r in results)
+
+    assert order == ["start", "end", "start", "end"]
+
+
+def test_get_bg_service_lazy_singleton(monkeypatch):
+    monkeypatch.setenv("PRELOAD_MODEL_ON_STARTUP", "false")
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    import app.api.remove_bg as rb
+
+    rb._service = None
+    with patch.object(rb, "ModelManager") as MM:
+        with patch.object(rb, "BackgroundRemoverService") as BS:
+            a = rb.get_bg_service()
+            b = rb.get_bg_service()
+            assert a is b
+            BS.assert_called_once()
+            MM.assert_called_once()

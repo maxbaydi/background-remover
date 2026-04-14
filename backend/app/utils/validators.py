@@ -29,6 +29,9 @@ def validate_image_file(
             code="unsupported_format",
         )
 
+    if len(data) == 0:
+        raise ValidationError("Файл не содержит данных", code="empty_file")
+
     if len(data) > max_size:
         raise ValidationError(
             f"Файл слишком большой. Максимальный размер: {max_size // (1024 * 1024)} МБ",

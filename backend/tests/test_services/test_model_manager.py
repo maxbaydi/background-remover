@@ -32,3 +32,10 @@ def test_invalid_model_raises() -> None:
     manager = ModelManager()
     with pytest.raises(ValueError, match="модель"):
         manager.get_session("nonexistent")
+
+
+def test_preload_default_invokes_get_session() -> None:
+    manager = ModelManager(default_model="u2net")
+    with patch.object(manager, "get_session") as mock_get:
+        manager.preload_default()
+        mock_get.assert_called_once_with("u2net")

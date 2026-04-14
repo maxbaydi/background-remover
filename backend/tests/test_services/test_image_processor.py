@@ -61,3 +61,10 @@ def test_ensure_rgb_keeps_rgb() -> None:
     img = Image.new("RGB", (50, 50))
     result = ImageProcessor.ensure_rgb(img)
     assert result.mode == "RGB"
+
+
+def test_ensure_rgb_keeps_rgba() -> None:
+    img = Image.new("RGBA", (50, 50))
+    result = ImageProcessor.ensure_rgb(img)
+    assert result is img
+    assert result.mode == "RGBA"
